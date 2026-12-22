@@ -1,0 +1,84 @@
+# Emirati Arabic (ar-ae) catalog. Columns separated by TAB: context <TAB> source <TAB> translation
+# (format in the header of es.tsv).
+#
+# An overlay on ar.tsv: it holds only the messages, hints and questions that read differently in
+# Emirati phrasing. Every other string, and every technical term (تسلسل، مقطع، مسار، مؤشر التشغيل،
+# الخط الزمني…), comes from ar.tsv, so menus, panels and command names stay Modern Standard Arabic.
+# A source here must also be in ar.tsv, and must use the terms ar.tsv uses for the same string.
+#
+# AI-assisted draft written from the plain meaning of the English text; not yet reviewed by a
+# native Emirati speaker.
+
+	No events.	ما في أحداث.
+	No background jobs.	ما في مهام شغّالة في الخلفية.
+	Delete the dimmed actions after the current state? They cannot be redone.	تبا تحذف الإجراءات الباهتة اللي عقب الحالة الحالية؟ ما بتروم ترجّعها بعدين.
+	Open a sequence to work with captions	افتح تسلسل عشان تشتغل على الترجمة النصية
+	Create a caption track or import a caption file.	سوّ مسار ترجمة نصية أو استورد ملف ترجمة.
+	No captions on this track. Press + to add one at the playhead.	ما في ترجمات نصية في هالمسار. دوس + عشان تضيف وحدة عند مؤشر التشغيل.
+	Open a sequence to see its transcript	افتح تسلسل عشان تشوف التفريغ النصي
+	This build has no speech-to-text; import a transcript with transcript.set.	هالإصدار ما فيه تحويل الكلام إلى نص؛ استورد نص مفرّغ بـ transcript.set.
+	All media is online.	كل الوسائط متصلة ومتاحة.
+	{n} clip(s) can't find their media. Locate them, search a folder, or leave them offline.	في {n} مقطع مب محصّل ملفات الوسائط مالته. حدّد مكانها، أو دوّر في مجلد، أو خلّها غير متصلة.
+	Select audio clips, then click a preset to apply it.	حدّد مقاطع الصوت، وبعدين انقر على إعداد مسبق عشان تطبّقه.
+	Select audio clips to edit them here	حدّد مقاطع الصوت عشان تحرّرها هني
+	No markers. Press M to add one.	ما في علامات. دوس M عشان تضيف علامة.
+	Add media to your project. Drop files anywhere in the window, or choose a source below.	ضيف وسائط لمشروعك. أفلت الملفات في أي مكان في النافذة، أو اختار مصدر من تحت.
+	Add media to your project. Drop files or folders anywhere in the window, or choose a source below.	ضيف وسائط لمشروعك. أفلت الملفات أو المجلدات في أي مكان في النافذة، أو اختار مصدر من تحت.
+	An earlier start failed with the default graphics. Updating the graphics driver usually fixes this.	التشغيل اللي قبل فشل بإعدادات الرسومات الافتراضية. تحديث برنامج تشغيل الرسومات في الغالب يحلّ المشكلة.
+	Are you sure you want to discard your changes to '{file}'?	متأكد إنك تبا تتجاهل تغييراتك على '{file}'؟
+	Cannot open {dir}: {e}	ما قدرنا نفتح {dir}: {e}
+	Change the sequence to match the clip's settings?	تبا تغيّر إعدادات التسلسل عشان تطابق إعدادات المقطع؟
+	Changes are copied in the background a moment after each edit. If FilmCraft quits unexpectedly, they are offered the next time it starts.	التغييرات تنتسخ في الخلفية عقب كل تعديل بلحظات. ولو تبنّد FilmCraft فجأة، بنعرضها عليك عشان تسترجعها المرة الياية يوم تشغّله.
+	Couldn't open your web browser	ما قدرنا نفتح متصفح الويب
+	Click a key on the keyboard to see its shortcuts	انقر على مفتاح في لوحة المفاتيح عشان تشوف اختصاراته
+	Click to split a clip. Shift-click to split all tracks.	انقر عشان تقسم مقطع. واستخدم Shift مع النقر عشان تقسم كل المسارات.
+	Click to zoom in; Alt-click to zoom out.	انقر عشان تكبّر؛ واستخدم Alt مع النقر عشان تصغّر.
+	Click to zoom in; Opt-click to zoom out.	انقر عشان تكبّر؛ واستخدم Opt مع النقر عشان تصغّر.
+	Deleted {n} file(s), {size}.	انحذف {n} ملف، بحجم {size}.
+	Double-click a sequence in the Project panel to open it here.	انقر مرتين على تسلسل في لوحة المشروع عشان تفتحه هني.
+	Drag a clip to slide it between its neighbours.	اسحب المقطع عشان تحرّكه بين المقاطع اللي حواليه.
+	Drag a clip to slip its source in/out without moving it.	اسحب المقطع عشان تضبط نقطتي دخوله وخروجه من المصدر من غير ما تحرّكه.
+	Drag an edge to change the clip's speed so it fills the new duration.	اسحب الحافة عشان تغيّر سرعة المقطع لين يملا المدة الجديدة.
+	Drag inward to round the corners	اسحب لداخل عشان تدوّر الزوايا
+	Drag to scroll the timeline.	اسحب عشان تتنقّل في الخط الزمني.
+	Drop media here to create sequence.	أفلت الوسائط هني عشان تسوّي تسلسل.
+	Enter six hex digits, for example FF80C0.	اكتب ستة أرقام ست عشرية، مثلاً FF80C0.
+	FilmCraft was closed while “{name}” had unsaved changes.	تبنّد FilmCraft وفي “{name}” تغييرات مب محفوظة.
+	FilmCraft quit unexpectedly while “{name}” had unsaved changes.	تبنّد FilmCraft فجأة وفي “{name}” تغييرات مب محفوظة.
+	Recover unsaved changes from {when}?	تبا تسترجع التغييرات اللي ما انحفظت من {when}؟
+	The project had not been saved yet.	المشروع بعده ما انحفظ.
+	Select a clip to view its metadata.	حدّد مقطع عشان تشوف بياناته الوصفية.
+	All markers are hidden by the colour filter.	كل العلامات مخفية بسبب مرشح الألوان.
+	No matching captions.	ما في ترجمات نصية مطابقة.
+	“{file}” already exists in “{folder}”. Do you want to replace it?	الملف “{file}” موجود من قبل في “{folder}”. تبا تستبدله؟
+	No multi-camera clip at the playhead	ما في مقطع متعدد الكاميرات عند مؤشر التشغيل
+	Save changes to “{project_name}” before closing?	تبا تحفظ التغييرات على “{project_name}” قبل لا تبنّده؟
+	No candidates yet — Search a folder or Locate the file.	ما في نتائج للحين — دوّر في مجلد أو حدّد مكان الملف.
+	Nothing found with that name.	ما حصّلنا شي بهالاسم.
+	The selected clips have different audio types. Assign one type to edit them together.	المقاطع المحددة أنواع صوتها مختلفة. عيّن لها نوع واحد عشان تحرّرها مع بعض.
+	Remixing music to a target duration is not available yet. Trim the clip and add a crossfade instead.	إعادة مزج الموسيقى لمدة مستهدفة بعدها مب متاحة. قلّص المقطع وضيف تلاشي متداخل بدالها.
+	Select a clip to grade	حدّد مقطع عشان تصحّح ألوانه
+	Select a clip to see its properties	حدّد مقطع عشان تشوف خصائصه
+	Select a layer to edit its properties.	حدّد طبقة عشان تحرّر خصائصها.
+	No templates match.	ما في قوالب مطابقة.
+	Saved as a FilmCraft graphics template (.fcgt) in your templates folder.	انحفظ كقالب رسومات FilmCraft (.fcgt) في مجلد القوالب مالك.
+	Something went wrong while drawing the window. Your project is still open; save it to be safe.	صار خطأ ونحن نرسم النافذة. مشروعك بعده مفتوح؛ احفظه للاحتياط.
+	No saved guide templates.	ما في قوالب أدلة محفوظة.
+	Marker changed or was removed. Reopen it to continue.	العلامة تغيّرت أو انشالت. افتحها مرة ثانية عشان تكمّل.
+	No export preset named `{name}`	ما في إعداد تصدير مسبق باسم `{name}`
+	No matching text.	ما في نص مطابق.
+	No plugins are installed. Changes will take effect the next time you start FilmCraft.	ما في إضافات مثبتة. التغييرات بتتطبّق المرة الياية يوم تشغّل FilmCraft.
+	No source clip open	ما في مقطع مصدر مفتوح
+	No text graphics in this sequence. Add text with the Type tool.	ما في عناصر نصية في هالتسلسل. ضيف نص بأداة الكتابة.
+	Nothing is assigned to this key	ما في شي معيّن لهالمفتاح
+	Open a sequence to export	افتح تسلسل عشان تصدّره
+	Open a sequence to search its graphics	افتح تسلسل عشان تدوّر في عناصره الرسومية
+	Select an item to preview it	حدّد عنصر عشان تعاينه
+	Send exports here with Send to Queue, then start the queue.	طرّش ملفات التصدير هني عن طريق «إرسال إلى قائمة الانتظار»، وبعدين شغّل القائمة.
+	Source In/Out is only 1 frame. Choose Entire Source to export the whole sequence.	نقطتا الدخول والخروج للمصدر فيهن إطار واحد بس. اختار «المصدر بالكامل» عشان تصدّر التسلسل كله.
+	The sequence has no caption track.	التسلسل ما فيه مسار ترجمة نصية.
+	This clip does not match the sequence settings.	هالمقطع ما يطابق إعدادات التسلسل.
+	Write the metadata of the selected clip(s) ({n}) to XMP files next to their media?	تبا تكتب البيانات الوصفية للمقاطع المحددة ({n}) في ملفات XMP يمّ ملفات الوسائط؟
+	{name} already exists, so nothing was exported. To replace it, choose it in the save dialog.	{name} موجود من قبل، فما تصدّر شي. عشان تستبدله، اختاره في مربع حوار الحفظ.
+	No presets folder: the app has no data directory	ما في مجلد للإعدادات المسبقة: التطبيق ما عنده مجلد بيانات
+	This preference is not available yet.	هالإعداد بعده مب متاح.

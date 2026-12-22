@@ -117,6 +117,112 @@ pub(crate) fn install(fonts: &mut FontDefinitions) {
     }
 }
 
+/// Whether [`install`] has a face that draws Arabic (craft-fonts, else an installed one). The
+/// Arabic interface languages need one.
+pub(crate) fn arabic_available() -> bool {
+    let Some(arabic) = SCRIPTS.iter().find(|s| s.code == "Arab") else {
+        return false;
+    };
+    craft_fonts().any(|f| f.scripts.contains(&arabic.code)) || system_fonts().iter().any(|(name, _)| *name == format!("system-{}", arabic.code.to_lowercase()))
+}
+
+/// Whether the interface is laid out right to left (the language being drawn is Arabic).
+pub(crate) fn interface() -> bool {
+    crate::i18n::current().is_rtl()
+}
+
+/// Panels whose content is laid out along time, or mirrors hardware (mixer strips, meters, scopes,
+/// colour wheels and curves): they read left to right in every language, as timecode does, so a
+/// right-to-left interface moves them in the dock but does not reflow what is inside them.
+pub(crate) fn keeps_left_to_right(panel: crate::dock::PanelKind) -> bool {
+    use crate::dock::PanelKind as P;
+    matches!(
+        panel,
+        P::Timeline
+            | P::Program
+            | P::Source
+            | P::ReferenceMonitor
+            | P::Timecode
+            | P::Tools
+            | P::EffectControls
+            | P::AudioMeters
+            | P::AudioTrackMixer
+            | P::AudioClipMixer
+            | P::LumetriColor
+            | P::LumetriScopes
+    )
+}
+
+/// How a panel body flows: right to left (rows start at the right edge, columns align to it) when
+/// the interface is and the panel is not one that [`keeps_left_to_right`]; otherwise egui's default.
+pub(crate) fn body_layout(panel: crate::dock::PanelKind, right_to_left: bool) -> egui::Layout {
+    let start = if right_to_left && !keeps_left_to_right(panel) { Align::Max } else { Align::Min };
+    egui::Layout::top_down(start)
+}
+
+/// The flow of a dialog or popup body in the interface direction: a column whose rows
+/// (`ui.horizontal`) start at the right edge when the interface is right to left. Wrap a body in
+/// `ui.with_layout(rtl::column(), …)`; left to right it is egui's default column.
+pub(crate) fn column() -> egui::Layout {
+    egui::Layout::top_down(if interface() { Align::Max } else { Align::Min })
+}
+
+/// A row that packs from the trailing edge (the dialog buttons, a value at the end of a row): from
+/// the right edge left to right, from the left edge right to left. Use it where the code would
+/// otherwise say `Layout::right_to_left`.
+pub(crate) fn trailing(valign: Align) -> egui::Layout {
+    if interface() { egui::Layout::left_to_right(valign) } else { egui::Layout::right_to_left(valign) }
+}
+
+/// Where to paint something `width` wide that sits `inset` in from the leading edge of `rect`:
+/// its left edge.
+pub(crate) fn leading_x(rect: Rect, inset: f32, width: f32) -> f32 {
+    if interface() { rect.right() - inset - width } else { rect.left() + inset }
+}
+
+/// Places hand-positioned chrome (the header bar, the status bar) for the interface direction.
+/// The caller works out every position left to right, as for English, and passes each one
+/// through here on its way to egui: right to left, positions are reflected about the centre of
+/// `bounds`, so the leading edge and the reading order swap sides and nothing overlaps that did
+/// not overlap before. Left to right, everything comes back unchanged.
+#[derive(Clone, Copy)]
+pub(crate) struct Mirror {
+    flip: bool,
+    /// `bounds.left() + bounds.right()`: a point `x` reflects to `sum - x`.
+    sum: f32,
+}
+
+impl Mirror {
+    pub(crate) fn new(bounds: Rect, flip: bool) -> Self {
+        Self { flip, sum: bounds.left() + bounds.right() }
+    }
+
+    /// `ltr` left to right, `rtl` right to left: for the few values that differ, not just reflect.
+    pub(crate) fn pick<T>(self, ltr: T, rtl: T) -> T {
+        if self.flip { rtl } else { ltr }
+    }
+
+    /// A row that starts at the leading edge.
+    pub(crate) fn row(self, valign: Align) -> egui::Layout {
+        self.pick(egui::Layout::left_to_right(valign), egui::Layout::right_to_left(valign))
+    }
+
+    /// Where the point `x` is drawn.
+    pub(crate) fn x(self, x: f32) -> f32 {
+        if self.flip { self.sum - x } else { x }
+    }
+
+    /// The left edge to draw something `width` wide at, whose left edge is `x` left to right.
+    pub(crate) fn left(self, x: f32, width: f32) -> f32 {
+        if self.flip { self.sum - x - width } else { x }
+    }
+
+    /// Where `rect` is drawn.
+    pub(crate) fn rect(self, rect: Rect) -> Rect {
+        if self.flip { Rect::from_min_max(pos2(self.sum - rect.max.x, rect.min.y), pos2(self.sum - rect.min.x, rect.max.y)) } else { rect }
+    }
+}
+
 /// Whether `name` is an installed right-to-left face added by [`install`].
 #[cfg(test)]
 pub(crate) fn is_system_face(name: &str) -> bool {
@@ -177,6 +283,32 @@ pub(crate) fn paint_line(painter: &Painter, rect: Rect, text: &str, font: FontId
 
 #[cfg(test)]
 mod tests {
+    /// Right to left, hand-placed chrome swaps sides without changing size or overlap, and the
+    /// time-based panels keep their left-to-right flow; left to right, nothing moves.
+    #[test]
+    fn mirror_swaps_sides_and_time_based_panels_keep_their_flow() {
+        use crate::dock::PanelKind;
+        let bounds = Rect::from_min_max(pos2(100.0, 0.0), pos2(900.0, 38.0));
+        let (first, second) = (Rect::from_min_max(pos2(110.0, 5.0), pos2(140.0, 30.0)), Rect::from_min_max(pos2(150.0, 5.0), pos2(260.0, 30.0)));
+        let ltr = Mirror::new(bounds, false);
+        assert_eq!((ltr.rect(first), ltr.x(120.0), ltr.left(150.0, 110.0)), (first, 120.0, 150.0));
+        let rtl = Mirror::new(bounds, true);
+        let (a, b) = (rtl.rect(first), rtl.rect(second));
+        assert!(a.left() > b.right(), "the first item is now right of the second");
+        assert!(bounds.contains_rect(a) && bounds.contains_rect(b));
+        assert_eq!((a.size(), b.size(), a.top()), (first.size(), second.size(), first.top()));
+        assert_eq!(rtl.rect(a), first, "reflecting twice is the identity");
+        assert_eq!(rtl.left(second.left(), second.width()), b.left());
+        assert_eq!(bounds.right() - a.right(), first.left() - bounds.left(), "the leading inset is kept");
+
+        for panel in PanelKind::ALL {
+            assert!(!body_layout(panel, false).prefer_right_to_left(), "{panel:?}");
+            assert_eq!(body_layout(panel, true).prefer_right_to_left(), !keeps_left_to_right(panel), "{panel:?}");
+        }
+        assert!(keeps_left_to_right(PanelKind::Timeline) && keeps_left_to_right(PanelKind::Program));
+        assert!(!keeps_left_to_right(PanelKind::Project) && !keeps_left_to_right(PanelKind::Effects));
+    }
+
     use super::*;
 
     /// Diagnostic helper: glyph characters in visual order, with control characters filtered out.

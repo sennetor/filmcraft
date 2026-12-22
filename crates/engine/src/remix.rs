@@ -258,6 +258,30 @@ pub fn remixed_clips(s: &Session) -> HashMap<ClipId, Remix> {
     out
 }
 
+/// `clip.beats`: the tempo and the beat times of an audio clip, on the sequence's timeline, for
+/// cutting to the music. The beats are the Remix analysis of the part of the media the clip plays
+/// (cached), so they are the beats Remix joins at. A remixed clip plays rearranged pieces, so its
+/// timeline no longer follows the source's beat grid: it is refused.
+fn beats(s: &mut Session, p: &Value) -> Result<Value> {
+    let c = target_clip(s, p, "clip.beats")?;
+    let seq = s.active_sequence().ok_or(EngineError::NoSequence)?;
+    let sr = seq.settings.sample_rate.max(1) as i64;
+    let (_, it) = seq.find_item(c).ok_or_else(|| bad("clip.beats", "no such clip"))?;
+    if filmcraft_render::remix::is_remixed(it) {
+        return Err(bad("clip.beats", "the clip is remixed: its beats no longer line up with the timeline; revert the remix first"));
+    }
+    let (start, item, source_in, dur) = (it.start, it.item, it.source_in, it.duration);
+    let a = analysis(s, item, source_in, dur)?;
+    let at: Vec<Tick> = a.beats.iter().map(|b| start + Tick::from_units(*b, sr)).filter(|t| *t < start + dur).collect();
+    Ok(json!({
+        "clip": c.0,
+        "bpm": (a.bpm * 10.0).round() / 10.0,
+        "beatSeconds": (a.period / sr as f64 * 1000.0).round() / 1000.0,
+        "beats": at.iter().map(|t| t.0).collect::<Vec<_>>(),
+        "seconds": at.iter().map(|t| (t.seconds() * 1000.0).round() / 1000.0).collect::<Vec<_>>(),
+    }))
+}
+
 pub fn commands() -> Vec<CommandSpec> {
     const PARAMS: &str = r#"{"clip":id?,"duration":ticks?,"seconds":f64?,"frame":n?,"timecode":str?,"segments":0..100?,"variations":0..100?}"#;
     vec![
@@ -292,6 +316,17 @@ pub fn commands() -> Vec<CommandSpec> {
             enabled: is_remixed,
             run: revert,
             journal: true,
+            named: crate::commands::NamedKeys::NONE,
+        },
+        CommandSpec {
+            id: "clip.beats",
+            label: "Beats",
+            menu: &[],
+            shortcut: None,
+            params: r#"{"clip":id?} (an audio clip, or the selected one) → {"clip","bpm","beatSeconds","beats":[ticks],"seconds":[f64]}: the beats on the timeline"#,
+            enabled: has_seq,
+            run: beats,
+            journal: false,
             named: crate::commands::NamedKeys::NONE,
         },
         CommandSpec {

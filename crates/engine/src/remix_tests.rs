@@ -56,6 +56,29 @@ fn assert_cuts_on_beats(r: &Value, a: &dsp::Analysis) {
 }
 
 #[test]
+fn beats_are_the_analysis_on_the_timeline_and_change_nothing() {
+    let (m, a) = music();
+    let (mut s, c) = session(&m, None);
+    let before = s.execute("history.list", json!({})).unwrap();
+    let r = s.execute("clip.beats", json!({"clip": c.0})).unwrap();
+    assert_eq!(s.execute("history.list", json!({})).unwrap(), before, "reading the beats is not an edit");
+    assert!((r["bpm"].as_f64().unwrap() - 120.0).abs() < 2.0, "{}", r["bpm"]);
+    assert!((r["beatSeconds"].as_f64().unwrap() - 0.5).abs() < 0.02);
+    let ticks: Vec<i64> = r["beats"].as_array().unwrap().iter().map(|b| b.as_i64().unwrap()).collect();
+    let want: Vec<i64> = a.beats.iter().map(|b| Tick::from_units(*b, SR as i64).0).collect();
+    assert_eq!(ticks, want, "the clip starts at 0 s, so its beats are the analysis's");
+    assert_eq!(r["seconds"].as_array().unwrap().len(), ticks.len());
+    // moved two seconds later, every beat moves with the clip
+    s.execute("timeline.move", json!({"moves": [{"clip": c.0, "track": "A1", "time": {"seconds": 2.0}}]})).unwrap();
+    let moved = s.execute("clip.beats", json!({})).unwrap();
+    let two = Tick::from_seconds_f64(2.0).0;
+    assert_eq!(moved["beats"][0].as_i64().unwrap(), want[0] + two);
+    // a remixed clip is refused, and a video clip is not an audio clip
+    s.execute("clip.remix", json!({"clip": c.0, "seconds": 20.0})).unwrap();
+    assert!(s.execute("clip.beats", json!({"clip": c.0})).unwrap_err().to_string().contains("remixed"));
+}
+
+#[test]
 fn menu_commands_and_disabled_reasons() {
     let (m, _) = music();
     let (mut s, c) = session(&m, None);

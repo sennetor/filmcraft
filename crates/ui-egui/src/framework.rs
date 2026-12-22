@@ -20,7 +20,7 @@ use craft_ui::fonts::{I18nScripts, UiFonts};
 use craft_ui::runtime::commands::{CommandInput, CommandSet as _, NavCommand};
 #[cfg(not(target_arch = "wasm32"))]
 use craft_ui::runtime::env::SystemReader;
-use craft_ui::runtime::env::{RootEnv, Scale};
+use craft_ui::runtime::env::{Direction, RootEnv, Scale};
 use craft_ui::runtime::focus::{EditSet, KeepKeys, KeyUse};
 use craft_ui::runtime::frame::{FrameInput, WindowInput};
 use craft_ui::runtime::keys::{Intent, with_window_intents};
@@ -80,7 +80,11 @@ pub fn install_headless_with(ctx: &Context, system: Arc<dyn WindowSystem>) {
 /// the app's `raw_input_hook` drops the main window's.
 pub fn before_input(ctx: &Context, app: &FilmcraftApp) {
     let mode = if app.ui.dark { Mode::Dark } else { Mode::Light };
-    let root = RootEnv::new().mode(mode).scale(Scale::new(ctx.zoom_factor()));
+    // The runtime mirrors its own chrome (the dock, tabs, menus, dialogs) and egui's widget chrome for a
+    // right-to-left language, and gives panel bodies a right-to-left flow; `rtl::keep_left_to_right` opts the
+    // time-based views out.
+    let direction = if app.ui.language.is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    let root = RootEnv::new().mode(mode).scale(Scale::new(ctx.zoom_factor())).direction(direction);
     let window_input = if app.control_input_only { WindowInput::Dropped } else { WindowInput::Live };
     embed::before_input(ctx, |_output| {
         FrameInput::new(root).commands(CommandInput::new().overrides(Arc::clone(&OVERRIDES))).host(Arc::clone(&HOST)).window_input(window_input)

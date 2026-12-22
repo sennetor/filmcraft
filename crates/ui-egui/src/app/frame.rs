@@ -119,10 +119,16 @@ impl FilmcraftApp {
         let right = self.job_status(ui, sb, &t).unwrap_or(sb.max.x);
         // A label, not painted text, so a path or an error can be selected and copied (#2295);
         // too long a message ends in "…" before the job's progress and shows in full on hover.
-        let text = egui::Rect::from_min_max(egui::pos2(sb.min.x + 10.0, sb.min.y), egui::pos2((right - 10.0).max(sb.min.x + 10.0), sb.max.y));
-        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(text).id_salt("status-text").layout(egui::Layout::left_to_right(egui::Align::Center)));
+        // Right to left, the message starts at the right edge and the job's progress sits at the left.
+        let m = crate::rtl::Mirror::new(sb, self.ui.language.is_rtl());
+        let text = m.rect(egui::Rect::from_min_max(egui::pos2(sb.min.x + 10.0, sb.min.y), egui::pos2((right - 10.0).max(sb.min.x + 10.0), sb.max.y)));
+        let flow = m.row(egui::Align::Center);
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(text).id_salt("status-text").layout(flow));
         let shown = row.add(egui::Label::new(egui::RichText::new(&hint).font(Tokens::ui(11.0)).color(t.text_dim)).selectable(true).truncate());
         self.auto.add("status.text", shown.rect, &hint);
+        if let Some((rect, text)) = crate::guide::paint(&ctx, &self.guide, &t, self.ui.language.is_rtl()) {
+            self.auto.add("guide.caption", rect, &text);
+        }
     }
 
     /// The running job (export / render previews), if any; plays the rendered range when a preview
@@ -157,19 +163,23 @@ impl FilmcraftApp {
         self.session.jobs.iter().rev().find(|j| !j.progress.finished.load(Ordering::Relaxed)).cloned()
     }
 
-    /// Right side of the status bar: the running job (export / render previews) with a progress
-    /// bar and a cancel button. Returns where it starts, if a job is running.
+    /// Trailing end of the status bar: the running job (export / render previews) with a progress
+    /// bar and a cancel button. Returns where it starts, if a job is running, as an `x` in
+    /// left-to-right terms (the caller reflects it with the same [`crate::rtl::Mirror`]).
     fn job_status(&mut self, ui: &mut egui::Ui, sb: egui::Rect, t: &Tokens) -> Option<f32> {
         use std::sync::atomic::Ordering;
         let job = self.running_job()?;
         let f = job.progress.fraction().clamp(0.0, 1.0);
         // asked every frame though shown once a second: each call is also a reading of the job's speed
         let eta = job.progress.eta();
-        let cancel = egui::Rect::from_center_size(egui::pos2(sb.max.x - 14.0, sb.center().y), egui::vec2(14.0, 14.0));
-        let bar = egui::Rect::from_min_size(egui::pos2(cancel.min.x - 128.0, sb.center().y - 3.0), egui::vec2(120.0, 6.0));
+        let m = crate::rtl::Mirror::new(sb, self.ui.language.is_rtl());
+        let cancel_at = egui::Rect::from_center_size(egui::pos2(sb.max.x - 14.0, sb.center().y), egui::vec2(14.0, 14.0));
+        let bar_at = egui::Rect::from_min_size(egui::pos2(cancel_at.min.x - 128.0, sb.center().y - 3.0), egui::vec2(120.0, 6.0));
+        let (cancel, bar) = (m.rect(cancel_at), m.rect(bar_at));
         let p = ui.painter();
         p.rect_filled(bar, 3.0, t.separator);
-        p.rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * f, bar.height())), 3.0, t.accent);
+        // the bar fills from its leading end
+        p.rect_filled(m.rect(egui::Rect::from_min_size(bar_at.min, egui::vec2(bar_at.width() * f, bar_at.height()))), 3.0, t.accent);
         let (now, font) = (self.now(), Tokens::ui(11.0));
         let shown = match self.job_text.take().filter(|s| s.job == job.id) {
             Some(s) if (s.at..s.at + panels::JobText::EVERY).contains(&now) => s,
@@ -184,8 +194,13 @@ impl FilmcraftApp {
                 panels::JobText { job: job.id, at: now, text, label, width }
             }
         };
-        let start = bar.min.x - 8.0 - shown.width;
-        widgets::paint_tabular(p, egui::pos2(start, sb.center().y), widgets::tabular_text(p, &shown.text, &font, t.text_dim).0, t.text_dim);
+        let start = bar_at.min.x - 8.0 - shown.width;
+        widgets::paint_tabular(
+            p,
+            egui::pos2(m.left(start, shown.width), sb.center().y),
+            widgets::tabular_text(p, &shown.text, &font, t.text_dim).0,
+            t.text_dim,
+        );
         let left = shown.label.clone();
         self.job_text = Some(shown);
         let resp = ui.interact(cancel, egui::Id::unique(("job-cancel", job.id)), egui::Sense::click());

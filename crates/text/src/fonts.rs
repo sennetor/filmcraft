@@ -41,7 +41,8 @@ mod craft_wasm_tests {
     use super::*;
 
     /// The web build embeds the UI font and Noto Sans Thai, so Thai names draw on a browser
-    /// without a Thai font (#3374). Skipped without craft-fonts.
+    /// without a Thai font (#3374), and Noto Sans Arabic, which the Arabic interface needs (the
+    /// web build has no installed fonts to fall back on). Skipped without craft-fonts.
     #[test]
     fn web_build_embeds_the_ui_font_and_the_thai_face() {
         if CRAFT_FONTS.is_empty() {
@@ -55,6 +56,8 @@ mod craft_wasm_tests {
             assert!(CRAFT_FONTS.iter().any(|f| f.family == *family && f.style == *style), "{family} {style}");
         }
         assert!(CRAFT_FONTS.iter().any(|f| f.family == "Noto Sans Thai" && f.scripts.contains(&"Thai")));
+        let arabic = |f: &&CraftFont| f.scripts.contains(&"Arab") && CRAFT_WASM_FACES.contains(&(f.family, f.style));
+        assert!(CRAFT_FONTS.iter().any(|f| arabic(&f)), "{CRAFT_WASM_FACES:?}");
     }
 }
 

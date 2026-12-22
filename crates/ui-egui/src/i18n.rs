@@ -58,8 +58,17 @@ pub enum Language {
     /// Swedish.
     Sv,
     Tr,
+    /// Arabic (RTL), persisted as ar.
+    Ar,
+    /// Emirati Arabic, persisted as `ar-ae`: Modern Standard Arabic terms with Emirati phrasing in
+    /// messages and hints. Its catalog holds only the strings that differ; the rest come from
+    /// [`Language::Ar`] (see [`Language::base`]).
+    #[serde(rename = "ar-ae")]
+    ArAe,
 }
 
+static ARABIC: OnceLock<Catalog> = OnceLock::new();
+static ARABIC_EMIRATI: OnceLock<Catalog> = OnceLock::new();
 static JAPANESE: OnceLock<Catalog> = OnceLock::new();
 static SPANISH: OnceLock<Catalog> = OnceLock::new();
 static PORTUGUESE: OnceLock<Catalog> = OnceLock::new();
@@ -78,7 +87,7 @@ static SWEDISH: OnceLock<Catalog> = OnceLock::new();
 static TURKISH: OnceLock<Catalog> = OnceLock::new();
 
 impl Language {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::En,
         Self::Ja,
         Self::Es,
@@ -96,6 +105,8 @@ impl Language {
         Self::Sv,
         Self::Tr,
         Self::Bs,
+        Self::Ar,
+        Self::ArAe,
     ];
 
     /// BCP 47 tag for AccessKit and the web IME's hidden input. Keep the persisted spelling
@@ -119,6 +130,8 @@ impl Language {
             Self::Pl => "pl",
             Self::Sv => "sv",
             Self::Tr => "tr",
+            Self::Ar => "ar",
+            Self::ArAe => "ar-AE",
         }
     }
 
@@ -141,6 +154,8 @@ impl Language {
             Self::Pl => "Polski",
             Self::Sv => "Svenska",
             Self::Tr => "Türkçe",
+            Self::Ar => "العربية",
+            Self::ArAe => "العربية (الإمارات)",
         }
     }
 
@@ -163,6 +178,8 @@ impl Language {
             "pl" => Some(Self::Pl),
             "sv" => Some(Self::Sv),
             "tr" => Some(Self::Tr),
+            "ar" => Some(Self::Ar),
+            "ar-ae" => Some(Self::ArAe),
             _ => None,
         }
     }
@@ -175,9 +192,10 @@ impl Language {
     /// and Android runtimes report) the Indonesian one; any Italian (`it-IT`, `it-CH`, `it_IT.UTF-8`…)
     /// the Italian one; any Bosnian (`bs-BA`, `bs_BA.UTF-8`, `bs-Latn-BA`…) the Bosnian one; any Swedish (`sv-SE`, `sv-FI`, `sv_SE.UTF-8`…) the Swedish one; any Turkish (`tr`, `tr-TR`, `tr_TR.UTF-8`…) the Turkish one. Chinese gets the Simplified catalog
     /// only for Simplified locales (`zh`, `zh-CN`, `zh-SG`, `zh-Hans…`); Traditional ones (`zh-TW`,
-    /// `zh-HK`, `zh-MO`, `zh-Hant…`) are skipped.
+    /// `zh-HK`, `zh-MO`, `zh-Hant…`) are skipped. Arabic gets the Emirati catalog for the United Arab
+    /// Emirates (`ar-AE`, `ar_AE.UTF-8`, `ar-Arab-AE`) and the standard one for every other region.
     pub fn from_locales(tags: &[String]) -> Self {
-        const PRIMARY: [(&str, Language); 17] = [
+        const PRIMARY: [(&str, Language); 18] = [
             ("en", Language::En),
             ("ja", Language::Ja),
             ("es", Language::Es),
@@ -195,6 +213,7 @@ impl Language {
             ("pl", Language::Pl),
             ("sv", Language::Sv),
             ("tr", Language::Tr),
+            ("ar", Language::Ar),
         ];
         tags.iter()
             .find_map(|tag| {
@@ -206,6 +225,12 @@ impl Language {
                     let sub = if rest.starts_with(['-', '_']) { parts.next().unwrap_or_default() } else { "" };
                     let simplified = sub.is_empty() || ["cn", "sg", "hans"].iter().any(|s| sub.eq_ignore_ascii_case(s));
                     return simplified.then_some(Language::ZhCn);
+                }
+                if primary.eq_ignore_ascii_case("ar") {
+                    // subtags up to the encoding or modifier (`.UTF-8`, `@x`)
+                    let subtags = tag.split(['.', '@']).next().unwrap_or_default();
+                    let emirates = subtags.split(['-', '_']).skip(1).any(|s| s.eq_ignore_ascii_case("ae"));
+                    return Some(if emirates { Language::ArAe } else { Language::Ar });
                 }
                 PRIMARY.iter().find(|(code, _)| primary.eq_ignore_ascii_case(code)).map(|(_, l)| *l)
             })
@@ -232,6 +257,8 @@ impl Language {
             Self::Pl => "pl",
             Self::Sv => "sv",
             Self::Tr => "tr",
+            Self::Ar => "ar",
+            Self::ArAe => "ar-ae",
         }
     }
 
@@ -239,6 +266,8 @@ impl Language {
     fn catalog(self) -> Option<&'static Catalog> {
         match self {
             Self::En => None,
+            Self::Ar => Some(ARABIC.get_or_init(|| Catalog::parse(include_str!("i18n/ar.tsv")))),
+            Self::ArAe => Some(ARABIC_EMIRATI.get_or_init(|| Catalog::parse(include_str!("i18n/ar-ae.tsv")))),
             Self::Ja => Some(JAPANESE.get_or_init(|| Catalog::parse(include_str!("i18n/ja.tsv")))),
             Self::Es => Some(SPANISH.get_or_init(|| Catalog::parse(include_str!("i18n/es.tsv")))),
             Self::PtBr => Some(PORTUGUESE.get_or_init(|| Catalog::parse(include_str!("i18n/pt-br.tsv")))),
@@ -258,14 +287,46 @@ impl Language {
         }
     }
 
+    /// The language a regional variant falls back to for strings its own catalog lacks, before
+    /// English. A variant's catalog then holds only what it says differently.
+    pub fn base(self) -> Option<Self> {
+        match self {
+            Self::ArAe => Some(Self::Ar),
+            _ => None,
+        }
+    }
+
+    /// Is the interface laid out right to left in this language? Time-based views (the timeline,
+    /// monitors, transport, timecode) stay left to right in every language.
+    pub fn is_rtl(self) -> bool {
+        self.is_arabic()
+    }
+
+    /// Does this language use the Arabic script (and so need an Arabic face)?
+    pub fn is_arabic(self) -> bool {
+        matches!(self, Self::Ar | Self::ArAe)
+    }
+
+    /// The translation in this language's catalog, else in its [`base`](Self::base) language's.
+    fn lookup(self, text: &str) -> Option<&'static str> {
+        let own = self.catalog().and_then(|c| c.plain(text));
+        own.or_else(|| self.base().and_then(|b| b.catalog()).and_then(|c| c.plain(text)))
+    }
+
+    /// Like [`lookup`](Self::lookup), for a catalog row with a disambiguating `context`.
+    fn lookup_ctx(self, context: &str, text: &str) -> Option<&'static str> {
+        let own = self.catalog().and_then(|c| c.contextual(context, text));
+        own.or_else(|| self.base().and_then(|b| b.catalog()).and_then(|c| c.contextual(context, text)))
+    }
+
     /// Translate an English UI string; unknown strings come back unchanged.
     pub fn tr(self, text: &str) -> &str {
-        self.catalog().and_then(|c| c.plain(text)).unwrap_or(text)
+        self.lookup(text).unwrap_or(text)
     }
 
     /// Does this language's catalog translate `text`? (English never does: it is the source.)
     pub fn has(self, text: &str) -> bool {
-        self.catalog().and_then(|c| c.plain(text)).is_some()
+        self.lookup(text).is_some()
     }
 
     /// Uppercase `text`, using Turkish-aware rules (`i` → `İ`, `ı` → `I`) when the language is
@@ -371,7 +432,7 @@ pub fn matches_query(text: &str, query: &str) -> bool {
 /// first column is that context); falls back to the context-free translation.
 pub fn tr_ctx<'a>(context: &str, text: &'a str) -> &'a str {
     let lang = current();
-    lang.catalog().and_then(|c| c.contextual(context, text)).unwrap_or_else(|| lang.tr(text))
+    lang.lookup_ctx(context, text).unwrap_or_else(|| lang.tr(text))
 }
 
 /// Fill `{name}` placeholders. Unknown placeholders are left as written.
@@ -486,6 +547,14 @@ pub fn chinese_font_available() -> bool {
 /// is bundled. False on systems (and the web) without one.
 pub fn korean_font_available() -> bool {
     crate::cjk::korean_available()
+}
+
+/// Whether the interface can show Arabic: `theme::install` adds the craft-fonts Arabic face or an
+/// installed one (Noto Sans Arabic, Segoe UI, Tahoma…, see `rtl.rs`); none is bundled. False on
+/// systems, and web builds made without craft-fonts, that have neither: Arabic would draw as
+/// empty boxes there.
+pub fn arabic_font_available() -> bool {
+    crate::rtl::arabic_available()
 }
 
 #[cfg(test)]

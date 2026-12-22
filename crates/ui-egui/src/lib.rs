@@ -43,6 +43,7 @@ pub mod brand;
 pub mod calc;
 pub mod capture;
 mod cjk;
+pub mod clip_actions;
 pub mod control;
 pub mod crash;
 pub mod credits;
@@ -56,6 +57,7 @@ const MAX_THUMB_TEXTURES: usize = 512;
 pub mod frames;
 pub mod framework;
 pub mod graphics_notice;
+pub mod guide;
 pub mod header;
 pub mod i18n;
 pub mod icons;
@@ -302,6 +304,10 @@ pub struct FilmcraftApp {
     ui_requests: Vec<(ControlRequest, f64)>,
     last_ui_time: f64,
     pub(crate) synthetic: Vec<egui::Event>,
+    /// The walkthrough overlay an automation client asked for (`ui.set {"guide": …}`).
+    pub(crate) guide: guide::State,
+    /// Buttons an automation client added to the Properties panel (`ui.set {"clipActions": …}`).
+    pub(crate) clip_actions: clip_actions::State,
     /// One synthetic step handed to `raw_input_hook` but not yet consumed by a real UI pass.
     /// Hidden `run_logic` callbacks do not process raw input: the same step is offered again until
     /// an actual pass consumes it, rather than being dropped or advancing the queue.

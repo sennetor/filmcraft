@@ -12,7 +12,7 @@
 //! `settings.page` (the category's page), `settings.help`, `settings.reset`, `settings.cancel`,
 //! `settings.ok`.
 
-use egui::{Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, Align2, Color32, CornerRadius, Frame, Margin, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use filmcraft_engine::settings::{self, DeviceList, Field, Kind, Row};
 use filmcraft_project::Label;
 use serde::{Deserialize, Serialize};
@@ -130,7 +130,6 @@ const APPEARANCE_KEYS: &[&str] =
 /// tabs, the Source and Program monitors, the Project panel, the tools, the Timeline with video and
 /// audio clips and the playhead, and the audio meters (the Editing workspace).
 fn theme_preview(ui: &mut Ui, t: &Tokens, width: f32) {
-    use egui::pos2;
     let (rect, _) = ui.allocate_exact_size(vec2(width, 128.0), Sense::hover());
     let p = ui.painter_at(rect);
     let bar = |r: Rect, w: f32, c: Color32| p.rect_filled(Rect::from_min_size(r.min, vec2(w, 2.0)), 1.0, c);
@@ -254,7 +253,8 @@ fn theme_card(app: &mut FilmcraftApp, ui: &mut Ui, d: &mut SettingsDraft, key: &
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
-            ui.vertical(|ui| {
+            // a column in the interface direction: `set_width` then keeps the card at the row's cursor
+            ui.with_layout(crate::rtl::column(), |ui| {
                 ui.set_width(width - 20.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::t(title)).size(12.5).strong());
@@ -274,7 +274,7 @@ fn theme_card(app: &mut FilmcraftApp, ui: &mut Ui, d: &mut SettingsDraft, key: &
                         if r.clicked() {
                             put(&mut d.values, key, json!(v));
                         }
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.with_layout(crate::rtl::trailing(Align::Center), |ui| {
                             let mut favorites: Vec<String> = serde_json::from_value(get(&d.values, "appearance.favoriteThemes").clone()).unwrap_or_default();
                             let favorite = favorites.iter().any(|id| id == v);
                             let action = if favorite { tl!("Remove from favorites") } else { tl!("Add to favorites") };
@@ -395,7 +395,7 @@ fn group(ui: &mut Ui, t: &Tokens, title: &str, add: impl FnOnce(&mut Ui)) {
         });
     let rect = r.response.rect;
     let galley = ui.painter().layout_no_wrap(crate::i18n::t(title).to_string(), Tokens::ui(12.0), t.text_dim);
-    let pos = rect.left_top() + vec2(12.0, -galley.size().y / 2.0);
+    let pos = pos2(crate::rtl::leading_x(rect, 12.0, galley.size().x), rect.top() - galley.size().y / 2.0);
     ui.painter().rect_filled(Rect::from_min_size(pos - vec2(4.0, 0.0), galley.size() + vec2(8.0, 0.0)), 0.0, t.panel_bg);
     ui.painter().galley(pos, galley, t.text_dim);
     ui.add_space(4.0);
@@ -405,7 +405,7 @@ fn group(ui: &mut Ui, t: &Tokens, title: &str, add: impl FnOnce(&mut Ui)) {
 /// Spanish…) wraps inside it: unwrapped, it ran left out of the page, and the next rows followed.
 fn field_label(ui: &mut Ui, text: &str) {
     let w = LABEL_W.min(ui.available_width() * 0.45);
-    ui.allocate_ui_with_layout(vec2(w, 24.0), Layout::right_to_left(Align::Center), |ui| {
+    ui.allocate_ui_with_layout(vec2(w, 24.0), crate::rtl::trailing(Align::Center), |ui| {
         if !text.is_empty() {
             ui.add(egui::Label::new(RichText::new(format!("{}:", crate::i18n::t(text))).size(12.5)).wrap());
         }
@@ -870,82 +870,88 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) -> bool {
     let mut apply = false;
     let resp = egui::Modal::new(egui::Id::unique("settings-modal")).frame(modal_frame(&t)).show(ctx, |ui| {
         ui.set_width(W);
-        // title bar (Premiere keeps "Preferences" as the window title)
-        let (bar, _) = ui.allocate_exact_size(vec2(W, 30.0), Sense::hover());
-        ui.painter().rect_filled(bar, CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, t.header_bg);
-        ui.painter().text(bar.center(), Align2::CENTER_CENTER, tl!("Preferences"), Tokens::semibold(13.0), t.text_dim);
-        app.auto.add("settings.window", bar, "Preferences");
-        ui.add_space(14.0);
-        ui.horizontal_top(|ui| {
-            ui.add_space(20.0);
-            // category list
-            let (list, _) = ui.allocate_exact_size(vec2(LIST_W, BODY_H), Sense::hover());
-            ui.painter().rect(list, 2.0, t.field_bg, Stroke::new(1.0, t.separator), egui::StrokeKind::Inside);
-            for (i, c) in settings::categories().iter().enumerate() {
-                let row = Rect::from_min_size(list.min + vec2(1.0, 1.0 + i as f32 * ROW_H), vec2(LIST_W - 2.0, ROW_H));
-                let r = ui.interact(row, egui::Id::unique(("settings-cat", c.id)), Sense::click());
-                let sel = d.page == c.id;
-                if sel {
-                    ui.painter().rect_filled(row, 0.0, t.row_alt);
-                } else if r.hovered() {
-                    ui.painter().rect_filled(row, 0.0, t.hover.gamma_multiply(0.6));
+        // the category list leads, the page follows, in the interface direction
+        ui.with_layout(crate::rtl::column(), |ui| {
+            // title bar (Premiere keeps "Preferences" as the window title)
+            let (bar, _) = ui.allocate_exact_size(vec2(W, 30.0), Sense::hover());
+            ui.painter().rect_filled(bar, CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, t.header_bg);
+            ui.painter().text(bar.center(), Align2::CENTER_CENTER, tl!("Preferences"), Tokens::semibold(13.0), t.text_dim);
+            app.auto.add("settings.window", bar, "Preferences");
+            ui.add_space(14.0);
+            ui.horizontal_top(|ui| {
+                ui.add_space(20.0);
+                // category list
+                let (list, _) = ui.allocate_exact_size(vec2(LIST_W, BODY_H), Sense::hover());
+                ui.painter().rect(list, 2.0, t.field_bg, Stroke::new(1.0, t.separator), egui::StrokeKind::Inside);
+                for (i, c) in settings::categories().iter().enumerate() {
+                    let row = Rect::from_min_size(list.min + vec2(1.0, 1.0 + i as f32 * ROW_H), vec2(LIST_W - 2.0, ROW_H));
+                    let r = ui.interact(row, egui::Id::unique(("settings-cat", c.id)), Sense::click());
+                    let sel = d.page == c.id;
+                    if sel {
+                        ui.painter().rect_filled(row, 0.0, t.row_alt);
+                    } else if r.hovered() {
+                        ui.painter().rect_filled(row, 0.0, t.hover.gamma_multiply(0.6));
+                    }
+                    // a name too long for the list ends in "…" and shows whole in a tooltip
+                    let title = crate::i18n::t(c.title);
+                    let color = if sel { t.text } else { t.text_dim };
+                    let mut job = egui::text::LayoutJob::simple_singleline(title.to_string(), Tokens::ui(12.5), color);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(row.width() - 16.0);
+                    let galley = ui.painter().layout_job(job);
+                    let elided = galley.elided;
+                    ui.painter().galley(pos2(crate::rtl::leading_x(row, 8.0, galley.size().x), row.center().y - galley.size().y / 2.0), galley, color);
+                    let r = if elided { r.on_hover_text(title) } else { r };
+                    app.auto.add(&format!("settings.category.{}", c.id), row, c.title);
+                    if r.clicked() {
+                        d.page = c.id.into();
+                        d.message.clear();
+                    }
                 }
-                // a name too long for the list ends in "…" and shows whole in a tooltip
-                let title = crate::i18n::t(c.title);
-                let color = if sel { t.text } else { t.text_dim };
-                let mut job = egui::text::LayoutJob::simple_singleline(title.to_string(), Tokens::ui(12.5), color);
-                job.wrap = egui::text::TextWrapping::truncate_at_width(row.width() - 16.0);
-                let galley = ui.painter().layout_job(job);
-                let elided = galley.elided;
-                ui.painter().galley(row.left_center() + vec2(8.0, -galley.size().y / 2.0), galley, color);
-                let r = if elided { r.on_hover_text(title) } else { r };
-                app.auto.add(&format!("settings.category.{}", c.id), row, c.title);
-                if r.clicked() {
-                    d.page = c.id.into();
-                    d.message.clear();
+                ui.add_space(20.0);
+                // the page
+                let Some(cat) = settings::category(&d.page) else { return };
+                ui.vertical(|ui| {
+                    ui.set_width(W - LIST_W - 60.0);
+                    ui.set_height(BODY_H);
+                    let page = egui::ScrollArea::vertical().id_salt(("settings-page", cat.id)).auto_shrink([false, false]).max_height(BODY_H).show(ui, |ui| {
+                        // a scroll area starts its own column: give it the interface direction again
+                        ui.with_layout(crate::rtl::column(), |ui| {
+                            ui.spacing_mut().item_spacing.y = 6.0;
+                            rows(app, ui, &mut d, cat.rows);
+                            if !d.message.is_empty() {
+                                ui.add_space(6.0);
+                                note(ui, &t, &d.message);
+                            }
+                        });
+                    });
+                    app.auto.add("settings.page", page.inner_rect, cat.title);
+                });
+            });
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                ui.add_space(20.0);
+                if button(app, ui, "settings.help", tl!("Help"), false) {
+                    crate::links::open(app, ctx, &format!("{}/blob/main/docs/project-files.md#settings", crate::links::GITHUB));
                 }
-            }
-            ui.add_space(20.0);
-            // the page
-            let Some(cat) = settings::category(&d.page) else { return };
-            ui.vertical(|ui| {
-                ui.set_width(W - LIST_W - 60.0);
-                ui.set_height(BODY_H);
-                let page = egui::ScrollArea::vertical().id_salt(("settings-page", cat.id)).auto_shrink([false, false]).max_height(BODY_H).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    rows(app, ui, &mut d, cat.rows);
-                    if !d.message.is_empty() {
-                        ui.add_space(6.0);
-                        note(ui, &t, &d.message);
+                if button(app, ui, "settings.reset", tl!("Reset…"), false) {
+                    // this category back to its defaults (OK applies it)
+                    let defaults = filmcraft_engine::autosave::Preferences::default().to_value();
+                    let keep = get(&d.values, "general.recentProjects").clone();
+                    d.values[d.page.as_str()] = defaults[d.page.as_str()].clone();
+                    put(&mut d.values, "general.recentProjects", keep);
+                }
+                ui.with_layout(crate::rtl::trailing(Align::Center), |ui| {
+                    ui.add_space(20.0);
+                    if button(app, ui, "settings.ok", tl!("OK"), true) {
+                        apply = true;
+                    }
+                    if button(app, ui, "settings.cancel", tl!("Cancel"), false) {
+                        close = true;
                     }
                 });
-                app.auto.add("settings.page", page.inner_rect, cat.title);
             });
+            ui.add_space(14.0);
         });
-        ui.add_space(14.0);
-        ui.horizontal(|ui| {
-            ui.add_space(20.0);
-            if button(app, ui, "settings.help", tl!("Help"), false) {
-                crate::links::open(app, ctx, &format!("{}/blob/main/docs/project-files.md#settings", crate::links::GITHUB));
-            }
-            if button(app, ui, "settings.reset", tl!("Reset…"), false) {
-                // this category back to its defaults (OK applies it)
-                let defaults = filmcraft_engine::autosave::Preferences::default().to_value();
-                let keep = get(&d.values, "general.recentProjects").clone();
-                d.values[d.page.as_str()] = defaults[d.page.as_str()].clone();
-                put(&mut d.values, "general.recentProjects", keep);
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(20.0);
-                if button(app, ui, "settings.ok", tl!("OK"), true) {
-                    apply = true;
-                }
-                if button(app, ui, "settings.cancel", tl!("Cancel"), false) {
-                    close = true;
-                }
-            });
-        });
-        ui.add_space(14.0);
     });
     if apply {
         let mut changes = Map::new();

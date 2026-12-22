@@ -1217,12 +1217,26 @@ pub fn properties_panel(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         open
     };
     let mut open_speed = false;
+    // buttons an automation client offers for this clip (`ui.set {"clipActions": …}`); a click is
+    // reported to the client, which does the work
+    let offered: Vec<crate::clip_actions::ClipAction> = app.clip_actions.for_clip(clip.0).cloned().collect();
+    let mut asked: Option<String> = None;
     // the sections scroll: a short panel would otherwise cut Audio and the speed button off (#1322)
     egui::ScrollArea::vertical().id_salt("props-scroll").auto_shrink([false, false]).show(&mut bui, |bui| {
         // keep the rows (and their keyframe arrows) clear of the scrollbar at the panel edge
         bui.set_max_width((bui.available_width() - 14.0).max(1.0));
         let eff_idx = |id: &str| it.effects.iter().position(|e| e.effect == id);
         let val = |eid: &str, p: &str| it.effect(eid).and_then(|e| e.param(p)).map(|p| p.value_at(mt));
+        for action in &offered {
+            bui.add_space(4.0);
+            let text = egui::RichText::new(&action.label).font(Tokens::ui(12.0)).color(t.text);
+            let button = egui::Button::new(text).fill(t.panel_bg).stroke(Stroke::new(1.0, t.separator)).min_size(vec2(118.0, 26.0));
+            let resp = bui.add(button);
+            app.auto.add_response(&format!("properties.action.{}", action.id), &resp, &action.label);
+            if resp.clicked() {
+                asked = Some(action.id.clone());
+            }
+        }
         if kind == TrackKind::Video {
             if section(bui, app, "Transform", eff_idx("motion").map(|i| (i, clip.0)), &mut actions) {
                 for (label, p, unit, speed, range) in [
@@ -1376,6 +1390,9 @@ pub fn properties_panel(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         open_speed = bresp.clicked();
     });
     run(app, ui.ctx(), actions);
+    if let Some(id) = asked {
+        app.clip_actions.click(&id, clip.0);
+    }
     // the footer button reads out the clip's speed and opens Clip ▸ Speed/Duration…, as in Premiere
     if open_speed && let Err(e) = crate::menus::invoke(app, ui.ctx(), "clip.speedDuration", json!({})) {
         app.ui.status = e;

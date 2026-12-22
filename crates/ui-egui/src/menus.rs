@@ -27,8 +27,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     uic!("window.floatPanel", "Undock Panel", [], None),
     uic!("window.closePanel", "Close Panel", [], None),
     uic!("app.language.english", "English", ["Edit", "Language"], None),
-    // Alphabetical by the language's own name after English; Cyrillic, then CJK names follow
-    // the Latin ones. Settings ▸ General ▸ Interface Language lists them the same way.
+    uic!("app.language.arabic", "العربية", ["Edit", "Language"], None),
+    uic!("app.language.arabicEmirati", "العربية (الإمارات)", ["Edit", "Language"], None),
+    uic!("app.toggleArabic", "Switch Between English and Arabic", ["Edit", "Language"], Some("Cmd+Alt+G")),
+    // Arabic is listed after English; remaining names follow the existing Latin, Cyrillic and CJK order.
+    // Settings ▸ General ▸ Interface Language lists them the same way.
     uic!("app.language.indonesian", "Bahasa Indonesia", ["Edit", "Language"], None),
     uic!("app.language.bosnian", "Bosanski", ["Edit", "Language"], None),
     uic!("app.language.czech", "Čeština", ["Edit", "Language"], None),
@@ -204,6 +207,25 @@ pub fn targets_source(app: &FilmcraftApp, params: &Value) -> bool {
 }
 
 /// Route menu editing to the focused text field; automation can explicitly invoke the engine.
+fn last_arabic_id() -> egui::Id {
+    egui::Id::unique("last-arabic-interface-language")
+}
+
+/// `id`, or for `app.toggleArabic` the language command it stands for right now. Its id is outside
+/// `app.language.*`, whose items are the languages themselves (one of them is always checked).
+fn toggle_arabic_target<'a>(app: &FilmcraftApp, ctx: &egui::Context, id: &'a str) -> &'a str {
+    if id != "app.toggleArabic" {
+        return id;
+    }
+    if app.ui.language.is_arabic() {
+        return "app.language.english";
+    }
+    match ctx.data(|d| d.get_temp::<crate::i18n::Language>(last_arabic_id())) {
+        Some(crate::i18n::Language::Ar) => "app.language.arabic",
+        _ => "app.language.arabicEmirati",
+    }
+}
+
 pub fn invoke(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {
     if text_field_window(ctx).is_some() && edits_text(id) {
         return activate_native(app, ctx, id);
@@ -307,6 +329,10 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
         let object = params.as_object_mut().ok_or("command parameters must be an object")?;
         object.insert("target".into(), json!("source"));
     }
+    // One key between English and Arabic: from an Arabic interface to English, otherwise to the
+    // Arabic last chosen in this session (Emirati until one is). It then runs as that language's
+    // own command, font check included.
+    let id = toggle_arabic_target(app, ctx, id);
     if matches!(
         id,
         "app.language.english"
@@ -326,6 +352,8 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
             | "app.language.polish"
             | "app.language.swedish"
             | "app.language.turkish"
+            | "app.language.arabic"
+            | "app.language.arabicEmirati"
     ) {
         // Japanese needs the craft-fonts (built with CRAFT_FONTS_DIR) or a font installed on the system
         if id == "app.language.japanese" && !crate::i18n::install_japanese_font(ctx) {
@@ -338,6 +366,10 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
         // Korean needs an installed Hangul font (none is bundled; see cjk.rs)
         if id == "app.language.korean" && !crate::i18n::korean_font_available() {
             return Err("no Korean font is installed on this system (for example Malgun Gothic or Noto Sans CJK KR); the interface stays in English".into());
+        }
+        // Arabic needs the craft-fonts Arabic face or an installed one (none is bundled; see rtl.rs)
+        if matches!(id, "app.language.arabic" | "app.language.arabicEmirati") && !crate::i18n::arabic_font_available() {
+            return Err("no Arabic font is installed on this system (for example Noto Sans Arabic or Segoe UI); the interface stays in English".into());
         }
         let language = match id {
             "app.language.japanese" => crate::i18n::Language::Ja,
@@ -356,6 +388,8 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
             "app.language.polish" => crate::i18n::Language::Pl,
             "app.language.swedish" => crate::i18n::Language::Sv,
             "app.language.turkish" => crate::i18n::Language::Tr,
+            "app.language.arabic" => crate::i18n::Language::Ar,
+            "app.language.arabicEmirati" => crate::i18n::Language::ArAe,
             _ => crate::i18n::Language::En,
         };
         // The preference is updated in memory before it is written, so a failed write (read-only
@@ -363,6 +397,9 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
         let saved = app.session.execute("prefs.set", json!({"key": "general.interfaceLanguage", "value": language.code()}));
         app.ui.language = language;
         crate::i18n::set_current(language);
+        if language.is_arabic() {
+            ctx.data_mut(|d| d.insert_temp(last_arabic_id(), language));
+        }
         if let Err(e) = saved {
             app.ui.status = tlf!("The language changed but could not be saved: {e}", e);
         }
@@ -1111,6 +1148,8 @@ pub fn menu_items(app: &FilmcraftApp) -> Vec<MenuItem> {
             "app.language.polish" => it.checked = Some(app.ui.language == crate::i18n::Language::Pl),
             "app.language.swedish" => it.checked = Some(app.ui.language == crate::i18n::Language::Sv),
             "app.language.turkish" => it.checked = Some(app.ui.language == crate::i18n::Language::Tr),
+            "app.language.arabic" => it.checked = Some(app.ui.language == crate::i18n::Language::Ar),
+            "app.language.arabicEmirati" => it.checked = Some(app.ui.language == crate::i18n::Language::ArAe),
             _ => {}
         }
         if app.ui.focused == PanelKind::Script

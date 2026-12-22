@@ -73,6 +73,21 @@ Methods (handlers in `crates/ui-egui/src/control.rs`):
 | `ui.focus` | `{}` / `{id}` | empty parameters activate the native window; a widget ID requests egui focus without OS activation |
 | `perf.stats` | – | performance counters (also the command `perf.stats`, so `engine.execute` and MCP `command_run` reach it; headless sessions return the engine part). `decode`: GOP-cache requests / hits / `cacheHitRate`, decoder seeks, samples decoded and skipped while catching up, `draftFrames` (decoded in draft mode), `h264Threads` (frame-threading workers per H.264 decoder), `liveDecoders` (sources holding a decoder now), `cacheMB` / `cacheBudgetMB` (decoded frames all sources hold, and the shared budget), `planePoolMB` / `planesReused` (idle buffers of the frame pool, the planes of evicted frames and the compositor's float images, which a standalone export frees when it ends; and buffers taken from it instead of allocated), decoder ms (total and per sample), `framesDecoded`, `hardware` (Settings ▸ Playback ▸ Hardware decoding: `enabled`, pictures from hardware decoders `frames` vs `softwareFrames`, `sessions`, `declined` streams, mid-stream `fallbacks`); `playback`: playing, shown / dropped frames and `dropRate` of the current or last play, resolution, `draftDecode` (Settings ▸ Playback ▸ Draft decoding), `audio` (desktop: sound is mixed 200 ms ahead of the device; device `callbacks`, `underruns` and `missingFrames` played as silence because the mixer fell behind, `minLeadMs` the least sound left buffered); `frames`: frame-worker jobs, cancelled (while running), `replaced` (dropped while waiting for a newer frame in their view), `requestHitRate`, `decodeMs` / `renderMs` (mean, p50, p95 of the last 256 jobs), queue, render-cost estimate, cache use; `monitor`: the `frame` and `revision` of the picture the Program monitor shows against `playheadFrame` and `projectRevision` (how far a drag or a scrub is ahead of the picture); `ui`: fps and frame ms; `process`: CPU seconds; `media`, `jobs`. Counters are cumulative: diff two readings to measure an interval ([performance.md](performance.md)) |
 
+`ui.set {"guide": {"title", "text", "step", "total", "pointer"}}` shows a walkthrough overlay for
+people watching an automation client work: a banner with the step (`step` of `total`, `title`
+above `text`) and, with `"pointer": true`, a drawn pointer that follows `ui.click`, `ui.move` and
+`ui.drag` (the OS cursor does not move). `ui.set {"guide": null}` removes it; `ui.inspect` → `guide`
+reads it back, and the banner is the element `guide.caption`. The text is shown as given.
+
+`ui.set {"clipActions": [{"id", "label", "clips": [clip ids]}]}` adds buttons to the Properties panel
+for a client that can do something to a clip the editor cannot, such as drawing a generated picture
+again. A button shows while one of its `clips` is the selected clip, as the element
+`properties.action.<id>`; its label is shown as given. A click does nothing in the editor: `ui.inspect`
+→ `clipActionClicked: {"id", "clip", "seq"}` reports the last one, with `seq` one higher for each
+click, and the client carries it out with the usual commands. At most 8 actions; `id` is letters,
+digits, `.`, `_` and `-`. `ui.set {"clipActions": null}` removes the buttons; `ui.inspect` →
+`clipActions` reads them back.
+
 For `ui.click` and `ui.drag`, omitted or null counts/steps use the defaults. Out-of-range or
 non-integer values return `{"ok": false, "error": "…"}` before queuing any pointer input.
 These limits also apply to the MCP bridge's `ui_click`, `ui_drag` and `ui_control` tools.

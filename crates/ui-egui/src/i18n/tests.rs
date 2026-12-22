@@ -4,6 +4,8 @@ use super::*;
 fn catalog_text(l: Language) -> Option<&'static str> {
     match l {
         Language::En => None,
+        Language::Ar => Some(include_str!("ar.tsv")),
+        Language::ArAe => Some(include_str!("ar-ae.tsv")),
         Language::Ja => Some(include_str!("ja.tsv")),
         Language::Es => Some(include_str!("es.tsv")),
         Language::PtBr => Some(include_str!("pt-br.tsv")),
@@ -76,12 +78,17 @@ fn unknown_strings_pass_through_and_languages_round_trip() {
         assert_eq!(serde_json::from_str::<Language>(&json).unwrap(), l);
     }
     assert_eq!(Language::En.tr("File"), "File");
+    assert_eq!(Language::Ar.bcp47(), "ar");
+    assert_eq!(Language::from_locales(&["ar-LY".to_string()]), Language::Ar);
+    assert_eq!(Language::from_locales(&["ar_EG.UTF-8".to_string()]), Language::Ar);
     assert_eq!(Language::parse("xx"), None);
     for code in ["de-DE", "fr-FR", "id-ID", "it-IT", "cs-CZ", "sv-SE"] {
         assert_eq!(Language::parse(code), None, "the preference stores the bare code");
     }
     // language names are always shown in their own language
     for (l, name) in [
+        (Language::Ar, "العربية"),
+        (Language::ArAe, "العربية (الإمارات)"),
         (Language::PtBr, "Português (Brasil)"),
         (Language::Uk, "Українська"),
         (Language::ZhCn, "简体中文"),
@@ -522,6 +529,91 @@ fn switch_and_check(app: &mut App, ctx: &egui::Context, name: &str, lang: Langua
     }
     assert_ui_persists(app, lang, code);
     assert_restart_keeps(app, lang);
+}
+
+/// The United Arab Emirates get the Emirati catalog from System Language; every other Arabic
+/// region, and bare `ar`, the standard one.
+#[test]
+fn system_arabic_picks_emirati_only_for_the_emirates() {
+    let l = |tag: &str| Language::from_locales(&[tag.to_string()]);
+    for tag in ["ar-AE", "ar_AE.UTF-8", "ar-Arab-AE", "AR-ae"] {
+        assert_eq!(l(tag), Language::ArAe, "{tag}");
+    }
+    for tag in ["ar", "ar-SA", "ar_EG.UTF-8", "ar-Arab", "ar_SA.UTF-8@ae"] {
+        assert_eq!(l(tag), Language::Ar, "{tag}");
+    }
+    assert_eq!(Language::ArAe.bcp47(), "ar-AE");
+}
+
+/// Emirati Arabic is an overlay: what it does not rephrase reads exactly as in the Arabic catalog,
+/// and each of its rows replaces an Arabic one. A row whose source Arabic lacks would be a typo
+/// (or a term only the dialect translates), and would show Emirati next to English.
+#[test]
+fn emirati_arabic_overlays_the_arabic_catalog() {
+    let (overlay, errors) = catalog::parse_entries(include_str!("ar-ae.tsv"));
+    assert!(errors.is_empty(), "{errors:?}");
+    let (base, _) = catalog::parse_entries(include_str!("ar.tsv"));
+    assert!(!overlay.is_empty() && overlay.len() < base.len());
+    for (ctx, en, emirati) in &overlay {
+        let standard = base.iter().find(|(c, e, _)| (c, e) == (ctx, en)).map(|(_, _, t)| t);
+        assert!(standard.is_some(), "ar-ae: {en:?} is not in ar.tsv");
+        assert_ne!(standard, Some(emirati), "ar-ae: {en:?} repeats ar.tsv");
+        if ctx.is_empty() {
+            assert_eq!(Language::ArAe.tr(en), emirati);
+        }
+    }
+    for (ctx, en, standard) in base.iter().filter(|(c, e, _)| !overlay.iter().any(|(oc, oe, _)| (oc, oe) == (c, e))) {
+        if ctx.is_empty() {
+            assert_eq!(Language::ArAe.tr(en), standard, "ar-ae: {en:?} falls back to ar.tsv");
+        } else {
+            set_current(Language::ArAe);
+            assert_eq!(tr_ctx(ctx, en), standard, "ar-ae: {ctx:?} {en:?} falls back to ar.tsv");
+            set_current(Language::En);
+        }
+    }
+}
+
+/// Both Arabic languages switch, persist and restart like the others when an Arabic face is
+/// there, and are refused without one (the interface would draw empty boxes).
+#[test]
+fn arabic_commands_switch_with_a_font_and_are_refused_without_one() {
+    let mut app = App::new(filmcraft_engine::Session::default());
+    let ctx = egui::Context::default();
+    for (name, lang, code, own) in [("arabic", Language::Ar, "ar", "العربية"), ("arabicEmirati", Language::ArAe, "ar-ae", "العربية (الإمارات)")]
+    {
+        if arabic_font_available() {
+            switch_and_check(&mut app, &ctx, name, lang, code, own, None);
+        } else {
+            let refused = crate::menus::invoke_command(&mut app, &ctx, &format!("app.language.{name}"), serde_json::json!({}));
+            assert!(refused.is_err(), "{name}");
+            assert_eq!(app.ui.language, Language::En, "{name}");
+        }
+    }
+    set_current(Language::En);
+}
+
+/// The toggle goes to the Arabic last chosen (Emirati before any is), back to English from either,
+/// and never leaves the interface in a third language.
+#[test]
+fn the_arabic_toggle_alternates_with_english_and_remembers_the_variant() {
+    if !arabic_font_available() {
+        return;
+    }
+    let mut app = App::new(filmcraft_engine::Session::default());
+    let ctx = egui::Context::default();
+    let toggle = |app: &mut App| switch(app, &ctx, "app.toggleArabic");
+    switch(&mut app, &ctx, "app.language.french");
+    toggle(&mut app);
+    assert_eq!(app.ui.language, Language::ArAe);
+    toggle(&mut app);
+    assert_eq!(app.ui.language, Language::En);
+    switch(&mut app, &ctx, "app.language.arabic");
+    toggle(&mut app);
+    assert_eq!(app.ui.language, Language::En);
+    toggle(&mut app);
+    assert_eq!(app.ui.language, Language::Ar, "the standard Arabic chosen before");
+    assert_eq!(app.session.prefs.general.interface_language, "ar");
+    set_current(Language::En);
 }
 
 #[test]

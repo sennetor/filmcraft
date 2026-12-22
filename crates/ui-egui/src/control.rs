@@ -129,6 +129,24 @@ fn point(app: &FilmcraftApp, p: &Value) -> Result<egui::Pos2, String> {
 
 fn handle_ui_set(app: &mut FilmcraftApp, ctx: &egui::Context, p: &Value) -> Outcome {
     let s = |k: &str| p.get(k).and_then(Value::as_str);
+    // the walkthrough overlay: an object shows a step, null removes it
+    if let Some(guide) = p.get("guide") {
+        match serde_json::from_value::<Option<crate::guide::Guide>>(guide.clone()) {
+            Ok(guide) => app.guide.guide = guide,
+            Err(e) => return err(format!("bad `guide`: {e}")),
+        }
+    }
+    // buttons in the Properties panel for particular clips: a list offers them, null removes them
+    if let Some(actions) = p.get("clipActions") {
+        match serde_json::from_value::<Option<Vec<crate::clip_actions::ClipAction>>>(actions.clone()) {
+            Ok(actions) => {
+                if let Err(e) = app.clip_actions.set(actions.unwrap_or_default()) {
+                    return err(e);
+                }
+            }
+            Err(e) => return err(format!("bad `clipActions`: {e}")),
+        }
+    }
     // Text to Speech panel draft (voice, pitch, pace, text…), merged into the current one
     if let Some(patch) = p.get("tts") {
         let mut cur = serde_json::to_value(&app.ui.tts).unwrap_or_default();
@@ -671,6 +689,9 @@ pub fn inspect(app: &FilmcraftApp, ctx: &egui::Context) -> Value {
         "selection": app.session.state.selection.iter().map(|c| c.0).collect::<Vec<_>>(),
         "elements": app.auto.all().len(),
         "dialog": app.dialog.map(|d| format!("{d:?}")),
+        "guide": app.guide.guide,
+        "clipActions": app.clip_actions.actions(),
+        "clipActionClicked": app.clip_actions.clicked(),
     })
 }
 

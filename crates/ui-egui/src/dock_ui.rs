@@ -694,7 +694,9 @@ impl DockPanels<PanelKind> for FilmPanels<'_> {
         if ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(rect) {
             self.pressed = Some(*panel);
         }
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt(("panel", panel.id())));
+        // The flow is set here for every panel, so one that keeps left to right does not inherit the dock's.
+        let flow = crate::rtl::body_layout(*panel, self.app.ui.language.is_rtl());
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt(("panel", panel.id())).layout(flow));
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
         // The Timeline is FilmCraft's document view: Tab and the edit chords stay in egui for it.
         if *panel == PanelKind::Timeline {

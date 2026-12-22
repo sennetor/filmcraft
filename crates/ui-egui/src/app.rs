@@ -81,6 +81,8 @@ impl FilmcraftApp {
             ui_requests: Vec::new(),
             last_ui_time: 0.0,
             synthetic: Vec::new(),
+            guide: crate::guide::State::default(),
+            clip_actions: crate::clip_actions::State::default(),
             synthetic_pending_step: None,
             synthetic_step_offered: false,
             synthetic_modifiers_offered: false,
@@ -219,11 +221,12 @@ impl FilmcraftApp {
             theme::install(ctx, &self.tokens);
             // theme::install replaces the fonts: add the system Japanese font back (or fall back to
             // English when a saved Japanese setting meets a system without one)
-            // (likewise Chinese without a Chinese face, Korean without a Hangul one)
+            // (likewise Chinese without a Chinese face, Korean without a Hangul one, Arabic without an Arabic one)
             let japanese_missing = self.ui.language == i18n::Language::Ja && !i18n::install_japanese_font(ctx);
             if japanese_missing
                 || (self.ui.language == i18n::Language::ZhCn && !i18n::chinese_font_available())
                 || (self.ui.language == i18n::Language::Ko && !i18n::korean_font_available())
+                || (self.ui.language.is_arabic() && !i18n::arabic_font_available())
             {
                 self.ui.language = i18n::Language::En;
             }
@@ -503,6 +506,7 @@ impl eframe::App for FilmcraftApp {
                     self.synthetic_modifiers = *modifiers;
                 }
             }
+            self.guide.note_input(&step, raw_input.time.unwrap_or_else(|| ctx.input(|i| i.time)));
             self.synthetic_pending_step = Some(step);
             self.synthetic_step_offered = false;
         }
